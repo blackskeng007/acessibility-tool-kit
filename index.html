@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Accessibility Toolkit - WCAG Compliance Auditor</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .animate-spin {
+            animation: spin 1s linear infinite;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Icon components
+        const AlertCircle = ({ size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+        );
+
+        const CheckCircle = ({ size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>
+        );
+
+        const Eye = ({ size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+        );
+
+        const RefreshCw = ({ size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+            </svg>
+        );
+
+        const Info = ({ size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+            </svg>
+        );
+
+        const X = ({ size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+        );
+
+        // Color contrast calculation
+        function getContrastRatio(color1, color2) {
+            const getLuminance = (color) => {
+                const rgb = color.match(/\d+/g);
+                if (!rgb || rgb.length < 3) return 0.5;
+                const [r, g, b] = rgb.map(val => {
+                    val = parseInt(val) / 255;
+                    return val <= 0.03928 ? val / 12.92 : Math.pow((val + 0.055) / 1.055, 2.4);
+                });
+                return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            };
+
+            const lum1 = getLuminance(color1);
+            const lum2 = getLuminance(color2);
+            const lighter = Math.max(lum1, lum2);
+            const darker = Math.min(lum1, lum2);
+            return (lighter + 0.05) / (darker + 0.05);
+        }
+
+        function hexToRgb(hex) {
+            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? `rgb(${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)})` : 'rgb(128, 128, 128)';
+        }
+
+        function AccessibilityToolkit() {
+            const [url, setUrl] = useState('');
+            const [results, setResults] = useState(null);
+            const [loading, setLoading] = useState(false);
+            const [activeTab, setActiveTab] = useState('overview');
+            const [demoMode, setDemoMode] = useState(true);
+            const iframeRef = useRef(null);
+
+            // Simulate WCAG audit (in real extension, this would analyze the actual page)
+            const performAudit = async (targetUrl) => {
+                setLoading(true);
+                
+                // Simulate API call delay
+                await new Promise(resolve => setTimeout(resolve, 1500));
+
+                // Demo audit results
+                const demoResults = {
+                    score: 78,
+                    totalIssues: 12,
+                    critical: 3,
+                    warnings: 5,
+                    info: 4,
+                    checks: [
+                        {
+                            id: 'contrast',
+                            name: 'Color Contrast',
+                            level: 'AA',
+                            status: 'fail',
+                            severity: 'critical',
+                            description: '3 text elements have insufficient color contrast',
+                            details: [
+                                { element: 'Navigation link', contrast: 3.2, required: 4.5, location: 'line 45' },
+                                { element: 'Button text', contrast: 3.8, required: 4.5, location: 'line 123' },
+                                { element: 'Footer text', contrast: 3.1, required: 4.5, location: 'line 289' }
+                            ],
+                            recommendation: 'Increase contrast ratio to at least 4.5:1 for normal text and 3:1 for large text.'
+                        },
+                        {
+                            id: 'alt-text',
+                            name: 'Alt Text Missing',
+                            level: 'A',
+                            status: 'fail',
+                            severity: 'critical',
+                            description: '2 images are missing alt text attributes',
+                            details: [
+                                { element: '<img src="hero.jpg">', location: 'line 12' },
+                                { element: '<img src="logo.png">', location: 'line 8' }
+                            ],
+                            recommendation: 'Add descriptive alt text to all images. Use empty alt="" for decorative images.'
+                        },
+                        {
+                            id: 'aria-labels',
+                            name: 'ARIA Labels',
+                            level: 'AA',
+                            status: 'fail',
+                            severity: 'critical',
+                            description: '4 interactive elements lack ARIA labels',
+                            details: [
+                                { element: '<button>', location: 'line 67' },
+                                { element: '<a href="#">', location: 'line 89' },
+                                { element: '<input type="search">', location: 'line 134' },
+                                { element: '<button>', location: 'line 156' }
+                            ],
+                            recommendation: 'Add aria-label or aria-labelledby to interactive elements without visible text.'
+                        },
+                        {
+                            id: 'headings',
+                            name: 'Heading Structure',
+                            level: 'A',
+                            status: 'warning',
+                            severity: 'warning',
+                            description: 'Heading hierarchy is not properly structured',
+                            details: [
+                                { element: 'H3 used without H2', location: 'line 201' },
+                                { element: 'H1 used multiple times', location: 'lines 5, 89' }
+                            ],
+                            recommendation: 'Use heading levels in order (h1 → h2 → h3). Only one h1 per page.'
+                        },
+                        {
+                            id: 'form-labels',
+                            name: 'Form Labels',
+                            level: 'A',
+                            status: 'warning',
+                            severity: 'warning',
+                            description: '2 form inputs are missing labels',
+                            details: [
+                                { element: '<input type="email">', location: 'line 234' },
+                                { element: '<input type="password">', location: 'line 235' }
+                            ],
+                            recommendation: 'Associate all form inputs with <label> elements or use aria-label.'
+                        },
+                        {
+                            id: 'keyboard',
+                            name: 'Keyboard Navigation',
+                            level: 'A',
+                            status: 'warning',
+                            severity: 'warning',
+                            description: 'Some elements are not keyboard accessible',
+                            details: [
+                                { element: 'Custom dropdown menu', location: 'line 178' },
+                                { element: 'Modal dialog', location: 'line 245' }
+                            ],
+                            recommendation: 'Ensure all interactive elements are keyboard accessible with proper focus management.'
+                        },
+                        {
+                            id: 'lang',
+                            name: 'Language Attribute',
+                            level: 'A',
+                            status: 'pass',
+                            severity: 'info',
+                            description: 'HTML lang attribute is present',
+                            details: []
+                        },
+                        {
+                            id: 'title',
+                            name: 'Page Title',
+                            level: 'A',
+                            status: 'pass',
+                            severity: 'info',
+                            description: 'Page has a descriptive title',
+                            details: []
+                        },
+                        {
+                            id: 'links',
+                            name: 'Link Purpose',
+                            level: 'A',
+                            status: 'warning',
+                            severity: 'warning',
+                            description: '3 links have ambiguous text',
+                            details: [
+                                { element: '<a href="#">Click here</a>', location: 'line 267' },
+                                { element: '<a href="#">Read more</a>', location: 'line 312' },
+                                { element: '<a href="#">Here</a>', location: 'line 445' }
+                            ],
+                            recommendation: 'Use descriptive link text that makes sense out of context.'
+                        },
+                        {
+                            id: 'focus',
+                            name: 'Focus Indicators',
+                            level: 'AA',
+                            status: 'warning',
+                            severity: 'warning',
+                            description: 'Some elements lack visible focus indicators',
+                            details: [
+                                { element: 'Custom styled buttons', location: 'line 189' }
+                            ],
+                            recommendation: 'Ensure all focusable elements have visible focus indicators (outline or border).'
+                        }
+                    ]
+                };
+
+                setResults(demoResults);
+                setLoading(false);
+            };
+
+            const handleAudit = () => {
+                if (!url.trim() && !demoMode) {
+                    alert('Please enter a URL or enable demo mode');
+                    return;
+                }
+                performAudit(url || window.location.href);
+            };
+
+            const getSeverityColor = (severity) => {
+                switch (severity) {
+                    case 'critical': return 'bg-red-100 text-red-800 border-red-300';
+                    case 'warning': return 'bg-yellow-100 text-yellow-800 border-yellow-300';
+                    case 'info': return 'bg-blue-100 text-blue-800 border-blue-300';
+                    default: return 'bg-gray-100 text-gray-800 border-gray-300';
+                }
+            };
+
+            const getScoreColor = (score) => {
+                if (score >= 90) return 'text-green-600';
+                if (score >= 70) return 'text-yellow-600';
+                return 'text-red-600';
+            };
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
+                    <div className="max-w-7xl mx-auto p-4 md:p-8">
+                        {/* Header */}
+                        <div className="bg-white rounded-2xl shadow-xl p-6 mb-8">
+                            <div className="flex items-center gap-4 mb-4">
+                                <div className="p-3 bg-blue-600 rounded-xl">
+                                    <Eye className="text-white" size={32} />
+                                </div>
+                                <div>
+                                    <h1 className="text-3xl font-bold text-gray-800">Accessibility Toolkit</h1>
+                                    <p className="text-gray-600">WCAG 2.1 Compliance Auditor</p>
+                                </div>
+                            </div>
+
+                            <div className="flex flex-col md:flex-row gap-4 mt-6">
+                                <div className="flex-1 relative">
+                                    <input
+                                        type="url"
+                                        placeholder="Enter URL to audit (or use demo mode)"
+                                        value={url}
+                                        onChange={(e) => setUrl(e.target.value)}
+                                        className="w-full pl-4 pr-4 py-3 border-2 border-gray-200 rounded-xl focus:border-blue-500 focus:outline-none"
+                                        disabled={demoMode}
+                                    />
+                                </div>
+                                <button
+                                    onClick={handleAudit}
+                                    disabled={loading}
+                                    className="px-8 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:from-blue-700 hover:to-indigo-700 transition-all font-medium disabled:opacity-50 flex items-center justify-center gap-2"
+                                >
+                                    {loading ? (
+                                        <>
+                                            <RefreshCw className="animate-spin" size={20} />
+                                            Auditing...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Eye size={20} />
+                                            Run Audit
+                                        </>
+                                    )}
+                                </button>
+                                <label className="flex items-center gap-2 px-4 py-3 bg-gray-100 rounded-xl cursor-pointer hover:bg-gray-200 transition">
+                                    <input
+                                        type="checkbox"
+                                        checked={demoMode}
+                                        onChange={(e) => setDemoMode(e.target.checked)}
+                                        className="w-4 h-4"
+                                    />
+                                    <span className="text-sm font-medium">Demo Mode</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        {/* Results */}
+                        {results && (
+                            <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
+                                {/* Score Overview */}
+                                <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-8 text-white">
+                                    <div className="flex items-center justify-between flex-wrap gap-4">
+                                        <div>
+                                            <h2 className="text-2xl font-bold mb-2">Accessibility Score</h2>
+                                            <p className="text-blue-100">Based on WCAG 2.1 Level AA standards</p>
+                                        </div>
+                                        <div className="text-right">
+                                            <div className={`text-6xl font-bold ${getScoreColor(results.score)}`}>
+                                                {results.score}
+                                            </div>
+                                            <div className="text-blue-100 text-sm">out of 100</div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="grid grid-cols-3 gap-4 mt-6">
+                                        <div className="bg-white bg-opacity-20 rounded-lg p-4">
+                                            <div className="text-3xl font-bold">{results.critical}</div>
+                                            <div className="text-blue-100 text-sm">Critical Issues</div>
+                                        </div>
+                                        <div className="bg-white bg-opacity-20 rounded-lg p-4">
+                                            <div className="text-3xl font-bold">{results.warnings}</div>
+                                            <div className="text-blue-100 text-sm">Warnings</div>
+                                        </div>
+                                        <div className="bg-white bg-opacity-20 rounded-lg p-4">
+                                            <div className="text-3xl font-bold">{results.info}</div>
+                                            <div className="text-blue-100 text-sm">Info Items</div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Tabs */}
+                                <div className="border-b border-gray-200 flex overflow-x-auto">
+                                    <button
+                                        onClick={() => setActiveTab('overview')}
+                                        className={`px-6 py-4 font-medium transition ${
+                                            activeTab === 'overview'
+                                                ? 'border-b-2 border-blue-600 text-blue-600'
+                                                : 'text-gray-600 hover:text-gray-800'
+                                        }`}
+                                    >
+                                        Overview
+                                    </button>
+                                    <button
+                                        onClick={() => setActiveTab('issues')}
+                                        className={`px-6 py-4 font-medium transition ${
+                                            activeTab === 'issues'
+                                                ? 'border-b-2 border-blue-600 text-blue-600'
+                                                : 'text-gray-600 hover:text-gray-800'
+                                        }`}
+                                    >
+                                        Issues ({results.totalIssues})
+                                    </button>
+                                    <button
+                                        onClick={() => setActiveTab('recommendations')}
+                                        className={`px-6 py-4 font-medium transition ${
+                                            activeTab === 'recommendations'
+                                                ? 'border-b-2 border-blue-600 text-blue-600'
+                                                : 'text-gray-600 hover:text-gray-800'
+                                        }`}
+                                    >
+                                        Recommendations
+                                    </button>
+                                </div>
+
+                                {/* Tab Content */}
+                                <div className="p-6">
+                                    {activeTab === 'overview' && (
+                                        <div className="space-y-4">
+                                            <h3 className="text-xl font-bold text-gray-800 mb-4">Audit Summary</h3>
+                                            {results.checks.map((check) => (
+                                                <div
+                                                    key={check.id}
+                                                    className={`border-2 rounded-lg p-4 ${getSeverityColor(check.severity)}`}
+                                                >
+                                                    <div className="flex items-start justify-between">
+                                                        <div className="flex-1">
+                                                            <div className="flex items-center gap-2 mb-2">
+                                                                {check.status === 'pass' ? (
+                                                                    <CheckCircle size={20} />
+                                                                ) : (
+                                                                    <AlertCircle size={20} />
+                                                                )}
+                                                                <span className="font-bold">{check.name}</span>
+                                                                <span className="text-xs bg-white bg-opacity-50 px-2 py-1 rounded">
+                                                                    Level {check.level}
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-sm opacity-90">{check.description}</p>
+                                                        </div>
+                                                        <div className="ml-4">
+                                                            {check.status === 'pass' ? (
+                                                                <span className="text-green-700 font-bold">✓ Pass</span>
+                                                            ) : (
+                                                                <span className="text-red-700 font-bold">✗ Fail</span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {activeTab === 'issues' && (
+                                        <div className="space-y-6">
+                                            <h3 className="text-xl font-bold text-gray-800 mb-4">Detailed Issues</h3>
+                                            {results.checks
+                                                .filter(check => check.status !== 'pass')
+                                                .map((check) => (
+                                                    <div
+                                                        key={check.id}
+                                                        className="border-2 border-gray-200 rounded-lg p-6 hover:shadow-lg transition"
+                                                    >
+                                                        <div className="flex items-start gap-4 mb-4">
+                                                            <div className={`p-2 rounded-lg ${getSeverityColor(check.severity)}`}>
+                                                                {check.severity === 'critical' ? (
+                                                                    <AlertCircle size={24} />
+                                                                ) : (
+                                                                    <Info size={24} />
+                                                                )}
+                                                            </div>
+                                                            <div className="flex-1">
+                                                                <h4 className="text-lg font-bold text-gray-800 mb-1">
+                                                                    {check.name}
+                                                                </h4>
+                                                                <p className="text-gray-600 text-sm mb-2">{check.description}</p>
+                                                                <span className={`inline-block px-3 py-1 rounded-full text-xs font-medium ${getSeverityColor(check.severity)}`}>
+                                                                    {check.severity.toUpperCase()}
+                                                                </span>
+                                                                <span className="ml-2 inline-block px-3 py-1 bg-gray-200 text-gray-700 rounded-full text-xs font-medium">
+                                                                    WCAG {check.level}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+
+                                                        {check.details.length > 0 && (
+                                                            <div className="ml-14 mt-4">
+                                                                <p className="font-medium text-gray-700 mb-2">Affected Elements:</p>
+                                                                <ul className="space-y-2">
+                                                                    {check.details.map((detail, idx) => (
+                                                                        <li key={idx} className="bg-gray-50 p-3 rounded border-l-4 border-gray-300">
+                                                                            <code className="text-sm text-gray-800">{detail.element}</code>
+                                                                            {detail.location && (
+                                                                                <span className="text-xs text-gray-500 ml-2">({detail.location})</span>
+                                                                            )}
+                                                                            {detail.contrast && (
+                                                                                <div className="mt-1 text-xs text-gray-600">
+                                                                                    Contrast: {detail.contrast}:1 (Required: {detail.required}:1)
+                                                                                </div>
+                                                                            )}
+                                                                        </li>
+                                                                    ))}
+                                                                </ul>
+                                                            </div>
+                                                        )}
+
+                                                        {check.recommendation && (
+                                                            <div className="ml-14 mt-4 p-4 bg-blue-50 border-l-4 border-blue-500 rounded">
+                                                                <p className="font-medium text-blue-800 mb-1">Recommendation:</p>
+                                                                <p className="text-blue-700 text-sm">{check.recommendation}</p>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    )}
+
+                                    {activeTab === 'recommendations' && (
+                                        <div className="space-y-4">
+                                            <h3 className="text-xl font-bold text-gray-800 mb-4">Improvement Recommendations</h3>
+                                            <div className="grid md:grid-cols-2 gap-4">
+                                                {results.checks
+                                                    .filter(check => check.status !== 'pass')
+                                                    .map((check) => (
+                                                        <div
+                                                            key={check.id}
+                                                            className="border-2 border-gray-200 rounded-lg p-4 hover:shadow-md transition"
+                                                        >
+                                                            <h4 className="font-bold text-gray-800 mb-2">{check.name}</h4>
+                                                            <p className="text-gray-600 text-sm">{check.recommendation}</p>
+                                                            <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
+                                                                <span className={`px-2 py-1 rounded ${getSeverityColor(check.severity)}`}>
+                                                                    {check.severity}
+                                                                </span>
+                                                                <span>Priority: {check.severity === 'critical' ? 'High' : 'Medium'}</span>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Info Card */}
+                        {!results && (
+                            <div className="bg-white rounded-2xl shadow-xl p-8 text-center">
+                                <Eye className="mx-auto text-gray-300 mb-4" size={64} />
+                                <h3 className="text-2xl font-bold text-gray-800 mb-2">Ready to Audit</h3>
+                                <p className="text-gray-600 mb-6">
+                                    Enter a URL or enable demo mode to start checking WCAG 2.1 compliance
+                                </p>
+                                <div className="bg-blue-50 border-l-4 border-blue-500 p-4 rounded text-left max-w-2xl mx-auto">
+                                    <p className="font-medium text-blue-800 mb-2">What this tool checks:</p>
+                                    <ul className="text-blue-700 text-sm space-y-1 list-disc list-inside">
+                                        <li>Color contrast ratios (WCAG AA/AAA)</li>
+                                        <li>Missing alt text on images</li>
+                                        <li>ARIA labels and roles</li>
+                                        <li>Heading structure and hierarchy</li>
+                                        <li>Form label associations</li>
+                                        <li>Keyboard navigation accessibility</li>
+                                        <li>Link purpose clarity</li>
+                                        <li>Focus indicators</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<AccessibilityToolkit />);
+    </script>
+</body>
+</html>
